@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crime Lab: Forensic Toxicology Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="lab-bg-grid" aria-hidden="true"></div>
+
+  <!-- Top Telemetry HUD -->
+  <header class="lab-header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+          <path d="M12 4h8M14 4v7.5L7.5 23.5A3 3 0 0 0 10.1 28h11.8a3 3 0 0 0 2.6-4.5L18 11.5V4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M9.5 20.5h13" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="14" cy="24" r="1.2" fill="#10b981"/>
+          <circle cx="18.5" cy="22.8" r="1" fill="#22d3ee"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-kicker">FORENSIC SCIENCE DIVISION // TOX-SIM v2.6</div>
+        <h1 class="brand-title">Crime Lab: Forensic Toxicology Simulator</h1>
+      </div>
+    </div>
+
+    <nav class="stage-stepper" id="stageStepper" aria-label="Investigation Stages">
+      <button class="step-pill active" data-stage="briefing" id="step-briefing">
+        <span class="step-num">0</span> Case Briefing
+      </button>
+      <span class="step-arrow">›</span>
+      <button class="step-pill" data-stage="bench1" id="step-bench1" disabled>
+        <span class="step-num">1</span> Dilution &amp; Spec
+      </button>
+      <span class="step-arrow">›</span>
+      <button class="step-pill" data-stage="bench2" id="step-bench2" disabled>
+        <span class="step-num">2</span> GC / LC
+      </button>
+      <span class="step-arrow">›</span>
+      <button class="step-pill" data-stage="bench3" id="step-bench3" disabled>
+        <span class="step-num">3</span> MS &amp; Verdict
+      </button>
+    </nav>
+
+    <div class="hud-controls">
+      <div class="budget-widget" id="budgetWidget" title="Penalties deduct from your lab budget & time allocation">
+        <div class="budget-labels">
+          <span class="budget-label">LAB BUDGET / TIME</span>
+          <span class="budget-value" id="budgetValue">$1,500 · 120m</span>
+        </div>
+        <div class="budget-bar-track">
+          <div class="budget-bar-fill" id="budgetBarFill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <button class="btn btn-outline btn-manual-toggle" id="toggleManualBtn" aria-expanded="false" aria-controls="labManualSidebar">
+        <span class="manual-dot"></span> Lab Manual
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace + Collapsible Lab Manual Sidebar -->
+  <div class="lab-layout">
+    <main class="lab-main" id="labMain">
+      <!-- Global Feedback Banner -->
+      <div class="toast-banner hidden" id="toastBanner" role="status" aria-live="polite"></div>
+
+      <!-- STAGE 0: CASE BRIEFING -->
+      <section class="stage-panel active" id="panel-briefing">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">ACTIVE DOCKET // SELECT AN INVESTIGATION</span>
+            <h2>Forensic Case Briefing</h2>
+            <p class="subtitle">Select an evidence sample to analyze. Avoid procedural errors to preserve your Lab Budget &amp; Time allowance.</p>
+          </div>
+          <div class="docket-actions">
+            <div class="mastery-badge" id="masteryBadge">
+              Cases Solved: <strong id="solvedCount">0</strong> / 3
+            </div>
+            <button class="btn btn-outline btn-sm" id="openExportModalBtn">
+              🎓 Certificate &amp; Teacher Export
+            </button>
+            <button class="btn btn-ghost btn-sm" id="resetProgressBtn" title="Clear saved student progress for a new session">
+              Clear Progress
+            </button>
+          </div>
+        </div>
+
+        <div class="cases-grid" id="casesGrid">
+          <!-- Populated by app.js -->
+        </div>
+      </section>
+
+      <!-- STAGE 1: BENCH 1 — SERIAL DILUTION & SPECTROPHOTOMETRY -->
+      <section class="stage-panel" id="panel-bench1">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow" id="bench1CaseTag">CASE #01 // BENCH 1</span>
+            <h2>Serial Dilution &amp; Standard Curve (Spectrophotometry)</h2>
+            <p class="subtitle">Prepare a 5-point serial dilution from the known stock standard, scan absorbances, and achieve <strong>R² &ge; 0.98</strong> to unlock Chromatography.</p>
+          </div>
+          <div class="bench-actions-top">
+            <button class="btn btn-ghost btn-sm" id="backToBriefingBtn">← Case Docket</button>
+            <button class="btn btn-danger-outline btn-sm" id="resetDilutionBtn">Reset Tubes (-$75)</button>
+          </div>
+        </div>
+
+        <div class="bench1-grid">
+          <!-- Left: Interactive Pipette & Rack -->
+          <div class="card instrument-card">
+            <div class="card-header">
+              <h3>1. Micropipette &amp; Dilution Rack</h3>
+              <div class="protocol-toggle" role="group" aria-label="Dilution Ratio">
+                <button class="toggle-btn active" data-ratio="2" id="ratio1to2Btn">1:2 Serial (500+500 µL)</button>
+                <button class="toggle-btn" data-ratio="10" id="ratio1to10Btn">1:10 Serial (900+100 µL)</button>
+              </div>
+            </div>
+
+            <div class="protocol-guide" id="protocolGuide">
+              <!-- Dynamic instructions -->
+            </div>
+
+            <!-- Micropipette Controller -->
+            <div class="pipette-console">
+              <div class="pipette-status-box">
+                <div class="pipette-graphic" id="pipetteGraphic">
+                  <div class="pipette-body">PIPETTE</div>
+                  <div class="pipette-tip" id="pipetteTipVisual"></div>
+                </div>
+                <div class="pipette-telemetry">
+                  <div class="telemetry-row">
+                    <span class="label">VOLUME SET:</span>
+                    <strong class="mono cyan" id="pipetteVolDisplay">500 µL</strong>
+                  </div>
+                  <div class="telemetry-row">
+                    <span class="label">TIP STATE:</span>
+                    <strong class="mono" id="pipetteTipDisplay">Fresh Sterile Tip</strong>
+                  </div>
+                  <div class="telemetry-row">
+                    <span class="label">CARGO:</span>
+                    <strong class="mono" id="pipetteCargoDisplay">Empty</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pipette-controls">
+                <div class="vol-presets">
+                  <span class="control-label">Select Volume (µL):</span>
+                  <button class="vol-btn" data-vol="100">100 µL</button>
+                  <button class="vol-btn active" data-vol="500">500 µL</button>
+                  <button class="vol-btn" data-vol="900">900 µL</button>
+                  <input type="number" id="customVolInput" class="vol-input" min="10" max="1000" step="10" value="500" aria-label="Custom pipette volume in microliters" />
+                </div>
+                <div class="pipette-btn-row">
+                  <button class="btn btn-secondary btn-sm" id="changeTipBtn">⟳ Change Tip</button>
+                  <button class="btn btn-secondary btn-sm" id="fillBufferAllBtn" title="Dispense selected volume of Diluent Buffer into Tubes 1–5">💧 Fill Buffer (Tubes 1–5)</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Source Reagents & Tube Rack -->
+            <div class="rack-container">
+              <div class="reagent-sources">
+                <button class="vessel-btn source-vessel" id="bufferSourceBtn" data-vessel="buffer">
+                  <div class="vessel-visual buffer-bottle">
+                    <div class="liquid-fill" style="height: 82%; background: rgba(148, 163, 184, 0.35);"></div>
+                  </div>
+                  <span class="vessel-name">Diluent Buffer</span>
+                  <span class="vessel-sub mono">0 µg/mL</span>
+                </button>
+
+                <button class="vessel-btn source-vessel" id="stockSourceBtn" data-vessel="stock">
+                  <div class="vessel-visual stock-bottle">
+                    <div class="liquid-fill" style="height: 85%; background: rgba(34, 211, 238, 0.78);"></div>
+                  </div>
+                  <span class="vessel-name">Stock Standard</span>
+                  <span class="vessel-sub mono" id="stockConcLabel">10,000 µg/mL</span>
+                </button>
+              </div>
+
+              <div class="tubes-rack" id="tubesRack">
+                <!-- Tubes 1..5 rendered by app.js -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Spectrophotometer & Live Standard Curve -->
+          <div class="card instrument-card">
+            <div class="card-header">
+              <h3>2. UV-Vis Spectrophotometer &amp; Standard Curve</h3>
+              <span class="mono badge-wavelength" id="wavelengthBadge">λ = 570 nm</span>
+            </div>
+
+            <div class="spec-controls">
+              <button class="btn btn-primary" id="scanStandardsBtn">Scan Blank &amp; Tubes 1–5</button>
+              <button class="btn btn-accent" id="scanUnknownBtn" disabled>Read Unknown Sample</button>
+            </div>
+
+            <div class="spec-readouts">
+              <div class="readout-box">
+                <span class="readout-label">EQUATION (y = mx + b)</span>
+                <span class="readout-val mono" id="curveEquation">—</span>
+              </div>
+              <div class="readout-box">
+                <span class="readout-label">LINEARITY (R²)</span>
+                <span class="readout-val mono" id="curveR2">—</span>
+              </div>
+              <div class="readout-box">
+                <span class="readout-label">UNKNOWN ABSORBANCE</span>
+                <span class="readout-val mono cyan" id="unknownAbsDisplay">—</span>
+              </div>
+            </div>
+
+            <div class="chart-frame" id="standardCurveChart">
+              <div class="chart-placeholder">Prepare Tubes 1–5 and click <strong>Scan Blank &amp; Tubes 1–5</strong> to plot your standard curve.</div>
+            </div>
+
+            <div class="curve-diagnostics hidden" id="curveDiagnostics"></div>
+
+            <div class="bench-footer">
+              <button class="btn btn-success btn-lg" id="proceedBench2Btn" disabled>
+                Proceed to Bench 2: Chromatography →
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 2: BENCH 2 — CHROMATOGRAPHY (GC vs LC) -->
+      <section class="stage-panel" id="panel-bench2">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow" id="bench2CaseTag">CASE #01 // BENCH 2</span>
+            <h2>Chromatography: Method Selection &amp; Retention Analysis</h2>
+            <p class="subtitle">Evaluate the sample's chemical properties to choose Gas (GC) or Liquid Chromatography (LC), then match the unknown peak's retention time against standards.</p>
+          </div>
+          <div class="bench-actions-top">
+            <button class="btn btn-ghost btn-sm" id="backToBench1Btn">← Back to Bench 1</button>
+          </div>
+        </div>
+
+        <div class="bench2-grid">
+          <!-- Chemical Properties & Method Picker -->
+          <div class="card instrument-card">
+            <div class="card-header">
+              <h3>1. Sample Chemical Profile</h3>
+              <span class="mono badge-sample" id="bench2SampleId">TOX-2601-A</span>
+            </div>
+
+            <div class="properties-grid" id="chemPropertiesGrid">
+              <!-- Populated by app.js -->
+            </div>
+
+            <h4 class="section-subhead">Select Separation Instrument</h4>
+            <div class="instrument-choices">
+              <button class="choice-card" id="selectGCBtn" data-method="GC">
+                <div class="choice-title">
+                  <span class="choice-tag">GC</span>
+                  <strong>Gas Chromatography</strong>
+                </div>
+                <p>Heated injection port (250–300 °C) + inert Helium carrier gas. Ideal for <strong>volatile, thermally stable</strong> analytes.</p>
+              </button>
+
+              <button class="choice-card" id="selectLCBtn" data-method="LC">
+                <div class="choice-title">
+                  <span class="choice-tag">LC</span>
+                  <strong>Liquid Chromatography (HPLC)</strong>
+                </div>
+                <p>Pressurized liquid mobile phase at mild column temps (25–45 °C). Ideal for <strong>non-volatile, polar, or heat-labile</strong> analytes.</p>
+              </button>
+            </div>
+
+            <div class="method-feedback hidden" id="methodFeedback"></div>
+          </div>
+
+          <!-- Chromatogram Viewer & Standard Matching -->
+          <div class="card instrument-card">
+            <div class="card-header">
+              <h3>2. Chromatogram &amp; Retention Time (<span class="mono">t<sub>R</sub></span>)</h3>
+              <span class="mono badge-status" id="chromStatusBadge">Awaiting Instrument</span>
+            </div>
+
+            <div class="chart-frame" id="chromatogramChart">
+              <div class="chart-placeholder">Select the correct chromatography instrument on the left to inject the sample and generate the chromatogram.</div>
+            </div>
+
+            <div class="standards-overlay-panel hidden" id="standardsOverlayPanel">
+              <div class="overlay-header">
+                <h4>Compare Known Reference Standards (Click to Overlay)</h4>
+                <span class="mono unknown-tr-pill" id="unknownTrPill">Unknown t<sub>R</sub>: —</span>
+              </div>
+              <div class="standards-buttons" id="standardsButtons"></div>
+
+              <div class="match-confirm-row">
+                <label for="chromMatchSelect">Matched Reference Standard:</label>
+                <select id="chromMatchSelect" class="lab-select">
+                  <option value="">-- Select matching standard --</option>
+                </select>
+                <button class="btn btn-success" id="proceedBench3Btn">Confirm Match &amp; Send to Mass Spec →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 3: BENCH 3 — MASS SPECTROMETRY & FINAL VERDICT -->
+      <section class="stage-panel" id="panel-bench3">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow" id="bench3CaseTag">CASE #01 // BENCH 3</span>
+            <h2>Mass Spectrometry &amp; Final Forensic Verdict</h2>
+            <p class="subtitle">Inspect the mass spectrum to identify the Molecular Ion (<span class="mono">M⁺</span>) and Base Peak, calculate the unknown concentration, and file your toxicology report.</p>
+          </div>
+          <div class="bench-actions-top">
+            <button class="btn btn-ghost btn-sm" id="backToBench2Btn">← Back to Bench 2</button>
+          </div>
+        </div>
+
+        <div class="bench3-grid">
+          <!-- Left: Mass Spectrum -->
+          <div class="card instrument-card">
+            <div class="card-header">
+              <h3>1. Mass Spectrum (<span class="mono">m/z</span> vs. Relative Abundance)</h3>
+              <span class="mono cyan" id="msHoverReadout">Hover or click any peak</span>
+            </div>
+
+            <div class="chart-frame" id="massSpecChart"></div>
+
+            <div class="ms-legend-note">
+              <span><strong>Tip:</strong> The <strong>Base Peak</strong> is always scaled to <strong>100%</strong> relative abundance. The <strong>Molecular Ion (M⁺)</strong> reflects the intact molecule's mass.</span>
+            </div>
+          </div>
+
+          <!-- Right: Quantitative Math & Final Report -->
+          <div class="card instrument-card">
+            <div class="card-header">
+              <h3>2. Forensic Toxicology Report</h3>
+              <span class="mono badge-sample" id="bench3SampleId">TOX-2601-A</span>
+            </div>
+
+            <div class="calc-reference-box">
+              <div class="calc-ref-item">
+                <span>Your Standard Curve:</span>
+                <strong class="mono" id="reportCurveEq">—</strong>
+              </div>
+              <div class="calc-ref-item">
+                <span>Unknown Absorbance (y):</span>
+                <strong class="mono cyan" id="reportUnknownAbs">—</strong>
+              </div>
+              <div class="calc-ref-item">
+                <span>Chromatography Match:</span>
+                <strong class="mono" id="reportChromMatch">—</strong>
+              </div>
+            </div>
+
+            <form class="report-form" id="finalReportForm">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="inputMolIon">Molecular Ion (M⁺) <span class="mono">m/z</span></label>
+                  <input type="number" id="inputMolIon" class="lab-input" placeholder="e.g. 62" required />
+                </div>
+                <div class="form-group">
+                  <label for="inputBasePeak">Base Peak (100%) <span class="mono">m/z</span></label>
+                  <input type="number" id="inputBasePeak" class="lab-input" placeholder="e.g. 31" required />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="inputToxin">Identified Toxin</label>
+                <select id="inputToxin" class="lab-select" required>
+                  <option value="">-- Select confirmed toxin --</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="inputConc">Calculated Sample Concentration (<span class="mono">µg/mL</span>)</label>
+                <input type="number" step="any" id="inputConc" class="lab-input" placeholder="Solve x = (y - b) / m" required />
+                <span class="field-hint">Use your Beer-Lambert standard curve equation above (±10% tolerance allowed).</span>
+              </div>
+
+              <div class="form-group">
+                <label>Lethal Dose Determination (Compare against Lab Manual Reference Table)</label>
+                <div class="verdict-radios">
+                  <label class="radio-card">
+                    <input type="radio" name="lethalVerdict" value="yes" required />
+                    <span><strong>YES</strong> — Lethal Dose Exceeded</span>
+                  </label>
+                  <label class="radio-card">
+                    <input type="radio" name="lethalVerdict" value="no" required />
+                    <span><strong>NO</strong> — Sub-Lethal Concentration</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="report-feedback hidden" id="reportFeedback"></div>
+
+              <button type="submit" class="btn btn-success btn-lg full-width" id="submitReportBtn">
+                Submit Final Lab Report
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 4: WIN / LOSS OUTCOME SCREEN -->
+      <section class="stage-panel" id="panel-outcome">
+        <div class="outcome-card" id="outcomeCard">
+          <!-- Populated by app.js -->
+        </div>
+      </section>
+    </main>
+
+    <!-- Collapsible Lab Manual Sidebar -->
+    <aside class="lab-manual-sidebar collapsed" id="labManualSidebar" aria-label="Forensic Lab Manual">
+      <div class="manual-header">
+        <div>
+          <span class="eyebrow">REFERENCE GUIDE</span>
+          <h2>Forensic Lab Manual</h2>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="closeManualBtn" aria-label="Close Lab Manual">✕</button>
+      </div>
+
+      <div class="manual-content">
+        <details open class="manual-section">
+          <summary>1. Serial Dilution (C₁V₁ = C₂V₂)</summary>
+          <div class="manual-body">
+            <div class="formula-box">C₁V₁ = C₂V₂</div>
+            <p>Each transfer dilutes the previous concentration by the ratio of transferred volume to total tube volume:</p>
+            <ul>
+              <li><strong>1:2 Dilution:</strong> <code>500 µL</code> sample + <code>500 µL</code> buffer = <code>1000 µL</code> total (halves concentration each step: ÷2, ÷4, ÷8, ÷16, ÷32).</li>
+              <li><strong>1:10 Dilution:</strong> <code>100 µL</code> sample + <code>900 µL</code> buffer = <code>1000 µL</code> total (tenths each step: ÷10, ÷100, ÷1,000…).</li>
+            </ul>
+            <p class="manual-tip"><strong>Lab Best Practice:</strong> Always <strong>Mix (Vortex)</strong> each tube before transferring to the next tube, and <strong>Change Tip</strong> when switching reagents or moving upstream to prevent cross-contamination!</p>
+          </div>
+        </details>
+
+        <details open class="manual-section">
+          <summary>2. Beer-Lambert Law &amp; Standard Curve</summary>
+          <div class="manual-body">
+            <div class="formula-box">A = ε · b · c &nbsp;|&nbsp; y = m·x + b</div>
+            <p>Absorbance (<code>y</code>) is directly proportional to analyte concentration (<code>x</code>). Once you plot known standards:</p>
+            <div class="formula-box">x = (y − b) / m</div>
+            <p>Forensic protocols require a coefficient of determination <strong>R² ≥ 0.98</strong> to confirm linearity before quantifying unknown evidence.</p>
+          </div>
+        </details>
+
+        <details class="manual-section">
+          <summary>3. Chromatography (GC vs. LC)</summary>
+          <div class="manual-body">
+            <ul>
+              <li><strong>Gas Chromatography (GC):</strong> Sample is vaporized in a hot injector (250–300 °C). Requires <strong>volatile, thermally stable</strong> compounds.</li>
+              <li><strong>Liquid Chromatography (LC):</strong> Sample stays dissolved at mild temperatures (25–45 °C). Required for <strong>non-volatile, polar, or thermally labile (heat-sensitive)</strong> compounds.</li>
+              <li><strong>Retention Time (t<sub>R</sub>):</strong> Time from injection to peak detection. Unknown peaks are matched against known reference standards run under identical conditions.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="manual-section">
+          <summary>4. Mass Spectrometry (MS)</summary>
+          <div class="manual-body">
+            <ul>
+              <li><strong>Molecular Ion (M⁺):</strong> Intact ionized molecule; its <code>m/z</code> equals the compound's molecular weight.</li>
+              <li><strong>Base Peak:</strong> The tallest peak in the spectrum (set to <strong>100%</strong> relative abundance), representing the most stable fragment ion.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details open class="manual-section">
+          <summary>5. Toxin Reference Database</summary>
+          <div class="manual-body">
+            <table class="manual-table" id="manualToxinTable">
+              <thead>
+                <tr>
+                  <th>Toxin</th>
+                  <th>MW</th>
+                  <th>Lethal (&gt;)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Populated by app.js -->
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Teacher Export & Completion Certificate Modal -->
+  <div class="modal-backdrop hidden" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">CLASSROOM SUBMISSION &amp; VERIFICATION</span>
+          <h2 id="exportModalTitle">Student Certificate &amp; Teacher Export</h2>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="closeExportModalBtn" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="certStudentName">Student Full Name</label>
+            <input type="text" id="certStudentName" class="lab-input" placeholder="e.g. Jordan Rivera" maxlength="60" />
+          </div>
+          <div class="form-group">
+            <label for="certStudentSection">Class / Period / Lab Section (Optional)</label>
+            <input type="text" id="certStudentSection" class="lab-input" placeholder="e.g. Forensics Period 3" maxlength="40" />
+          </div>
+        </div>
+
+        <!-- Printable / Previewable Certificate -->
+        <div class="certificate-sheet" id="certificatePreviewCard">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <div class="export-actions-bar">
+          <button class="btn btn-success" id="downloadCertPngBtn">⬇ Download Certificate (PNG)</button>
+          <button class="btn btn-primary" id="printCertBtn">🖨 Print / Save PDF</button>
+          <button class="btn btn-secondary" id="exportCsvBtn">📊 Export Teacher CSV</button>
+          <button class="btn btn-outline" id="copyLmsSummaryBtn">📋 Copy LMS Summary</button>
+        </div>
+        <div class="export-status mono hidden" id="exportStatusMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
